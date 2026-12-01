@@ -6,7 +6,8 @@ const $ = id => document.getElementById(id);
 const svgNS = 'http://www.w3.org/2000/svg';
 const TZ = cfg.timezone || 'Europe/Kyiv';
 const params = new URLSearchParams(location.search);
-const demo = ['alarm','clear','yellow','silence'].includes(params.get('preview')) ? params.get('preview') : '';
+// Тестові режими: ?preview=alarm | yellow | allclear | clear | silence | test (лише панель).
+const demo=['alarm','clear','yellow','silence','allclear','test'].includes(params.get('preview')) ? params.get('preview') : '';
 const silenceDemoStartedMs = Date.now();
 const fmtClock = new Intl.DateTimeFormat('uk-UA',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:TZ});
 const fmtDate = new Intl.DateTimeFormat('uk-UA',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:TZ});
@@ -172,7 +173,7 @@ function drawCapital(){
  const title=S('title');title.textContent='м. Київ · '+(level==='red'?'червоний рівень':level==='yellow'?'жовтий рівень':'активну тривогу не зафіксовано');
  shape.append(title);layer.append(shape);
 }
-function pin(){const [x,y]=coord(cfg.lon,cfg.lat);for(const id of ['pin-halo','pin-main','pin-core']){const el=$(id);if(el){el.setAttribute('cx',x);el.setAttribute('cy',y);}}}
+function pin(){const [x,y]=coord(cfg.lon,cfg.lat);for(const id of ['pin-wave-1','pin-wave-2','pin-halo','pin-main','pin-core']){const el=$(id);if(el){el.setAttribute('cx',x);el.setAttribute('cy',y);}}}
 function drawMap(){
  const oblastLayer=$('oblasts-layer'),districtLayer=$('districts-layer'),bordersLayer=$('borders-layer');
  oblastLayer.replaceChildren();districtLayer.replaceChildren();bordersLayer.replaceChildren();
@@ -267,55 +268,99 @@ function findThreatStart(state,local,global){
  return times.length?Math.min(...times):0;
 }
 const threatStorageKey='vlnasv-info-wall-threat-v4';
+const INTRO_MS=180000;          // «початок тривоги»: прискорена анімація й шкала 3 хв
+const ALL_CLEAR_MS=5*60000;     // зелений «відбій» після локальної тривоги
+const TAKEOVER_DANGER_MS=12000; // повноекранне оголошення на початку тривоги
+const TAKEOVER_CLEAR_MS=9000;   // повноекранне оголошення відбою
+let allClearUntil=0,alertTime='—',renderedAlertKey='',takeoverTimer=0;
+// У тестовому режимі стан тримаємо в пам'яті, щоб не змішувати його з реальним записом вкладки.
+let demoThreatRecord=null;
 function loadThreatRecord(){
+ if(demo)return demoThreatRecord;
  try{const record=JSON.parse(sessionStorage.getItem(threatStorageKey)||'null');return record&&typeof record==='object'?record:null;}catch(_){return null;}
 }
-function saveThreatRecord(record){try{sessionStorage.setItem(threatStorageKey,JSON.stringify(record));}catch(_){}}
+function saveThreatRecord(record){if(demo){demoThreatRecord=record;return;}try{sessionStorage.setItem(threatStorageKey,JSON.stringify(record));}catch(_){}}
+const isDanger=state=>state==='yellow'||state==='alarm';
+function allClearActive(){return allClearUntil>Date.now()&&(threatState==='clear'||threatState==='watch');}
 function threatTransition(state,fromApi=0){
- const dangerous=state==='yellow'||state==='alarm';
  const now=Date.now();const previous=loadThreatRecord();
  const fromApiMs=parseStartedAt(fromApi);
- if(dangerous){
+ if(isDanger(state)){
   // Якщо API надає час — саме він керує трихвилинним вступом.
   // Без нього зберігаємо час першого виявлення (і під час перезавантаження сторінки).
   const reuse=previous&&previous.state===state&&now-Number(previous.checked||0)<24*3600*1000;
   const start=fromApiMs||(reuse?Number(previous.observed||now):now);
+  const episode=state+':'+start;
   threatState=state;threatStartMs=start;threatObservedMs=reuse?Number(previous.observed||now):now;
-  threatEpisodeId=state+':'+start;
-  saveThreatRecord({state,observed:threatObservedMs,sourceStarted:fromApiMs||0,checked:now});
+  threatEpisodeId=episode;allClearUntil=0;
+  // Повноекранне оголошення — один раз на епізод і лише на початку тривоги.
+  if(previous?.announced!==episode&&now-start>=0&&now-start<INTRO_MS)showTakeover(state);
+  saveThreatRecord({state,observed:threatObservedMs,sourceStarted:fromApiMs||0,checked:now,announced:episode});
  }else{
   threatState=state;threatStartMs=0;threatEpisodeId='';threatObservedMs=0;
-  // Короткий збій API не повинен запускати повторну анімацію давньої тривоги.
-  // Але очищаємо запис після підтвердження відсутності тривоги.
-  if(state==='clear'||state==='watch')saveThreatRecord({state,checked:now});
+  // Короткий збій API (unknown) не скасовує попередній запис і не вмикає «відбій».
+  if(state==='clear'||state==='watch'){
+   const wasDanger=previous&&isDanger(previous.state)&&now-Number(previous.checked||0)<30*60000;
+   if(wasDanger){allClearUntil=now+ALL_CLEAR_MS;showTakeover('allclear');}
+   else allClearUntil=Math.max(0,Number(previous?.allClearUntil||0));
+   saveThreatRecord({state,checked:now,allClearUntil});
+  }
  }
  updateThreatAnimation();
 }
+const ALERT_TEXTS={
+ alarm:['● ЧЕРВОНИЙ РІВЕНЬ','ПОВІТРЯНА ТРИВОГА','ПЕРЕЙДІТЬ<br>В УКРИТТЯ','ЧЕРВОНИЙ РІВЕНЬ ЗАГРОЗИ · НЕГАЙНО ПРЯМУЙТЕ В УКРИТТЯ'],
+ yellow:['● ЖОВТИЙ РІВЕНЬ','ЗАГРОЗА БПЛА','ПЕРЕЙДІТЬ<br>В УКРИТТЯ','ЖОВТИЙ РІВЕНЬ ЗАГРОЗИ · ПРЯМУЙТЕ В УКРИТТЯ'],
+ allclear:['● ВІДБІЙ ТРИВОГИ','ЛОКАЛЬНИЙ СТАТУС','ВІДБІЙ<br>ТРИВОГИ','Будьте готові до повторної атаки ворога. Стежте за офіційними сповіщеннями.'],
+ clear:['● ЛОКАЛЬНОЇ ТРИВОГИ НЕМАЄ','ЛОКАЛЬНИЙ СТАТУС','ТРИВОГУ НЕ<br>ЗАФІКСОВАНО','За отриманими даними для району тривоги не зафіксовано.'],
+ watch:['● Є ТРИВОГА В ІНШИХ РАЙОНАХ','УВАГА','ТРИВОГА<br>В ОБЛАСТІ','У деяких інших районах Львівської області є активні повідомлення.'],
+ unknown:['● ДАНІ НЕ ПІДТВЕРДЖЕНО','СТАТУС','СТАТУС<br>НЕВІДОМИЙ','Немає підтверджених свіжих даних.']
+};
+function renderAlertTexts(){
+ const key=allClearActive()?'allclear':threatState;
+ const renderKey=key+'|'+alertTime;if(renderKey===renderedAlertKey)return;renderedAlertKey=renderKey;
+ const current=ALERT_TEXTS[key]||ALERT_TEXTS.unknown;
+ setText('live-mark',current[0]);setText('alert-label',current[1]);$('alert-headline').innerHTML=current[2];
+ setText('alert-description',current[3]);setText('local-time',alertTime||'—');
+}
 function updateThreatAnimation(){
- const dangerous=threatState==='yellow'||threatState==='alarm';
- const elapsed=Date.now()-threatStartMs;
- const intro=dangerous&&threatStartMs>0&&elapsed>=0&&elapsed<180000;
- document.body.classList.toggle('danger-active',dangerous);
- document.body.classList.toggle('alarm-intro',intro);
+ const now=Date.now();
+ const dangerous=isDanger(threatState);
+ const elapsed=now-threatStartMs;
+ const intro=dangerous&&threatStartMs>0&&elapsed>=0&&elapsed<INTRO_MS;
+ const clearing=allClearActive();
+ const body=document.body.classList;
+ body.toggle('danger-active',dangerous);
+ body.toggle('alarm-intro',intro);
+ body.toggle('all-clear',clearing);
  const badge=$('alarm-intro-indicator'),meter=$('alarm-intro-meter'),fill=$('alarm-intro-progress');
- if(badge)badge.hidden=!intro;
- if(meter)meter.hidden=!intro;
- if(fill)fill.style.width=intro?Math.max(0,100*(180000-elapsed)/180000).toFixed(1)+'%':'0%';
- setText('danger-strip-message',dangerous?'УВАГА · '+(threatState==='yellow'?'ЖОВТИЙ РІВЕНЬ · ':'ЧЕРВОНИЙ РІВЕНЬ · ')+'ПЕРЕЙДІТЬ В УКРИТТЯ':'ІНФОРМАЦІЙНИЙ ЕКРАН / ПОВІТРЯНА БЕЗПЕКА');
+ const metered=intro||clearing;
+ if(badge){badge.hidden=!metered;badge.textContent=clearing?'ВІДБІЙ · ПОВІДОМЛЕННЯ ЗНИКНЕ О '+fmtClock.format(new Date(allClearUntil)):'ПОЧАТОК ТРИВОГИ';}
+ if(meter)meter.hidden=!metered;
+ if(fill)fill.style.width=intro?Math.max(0,100*(INTRO_MS-elapsed)/INTRO_MS).toFixed(1)+'%':clearing?Math.max(0,100*(allClearUntil-now)/ALL_CLEAR_MS).toFixed(1)+'%':'0%';
+ setText('danger-strip-message',dangerous?'УВАГА · '+(threatState==='yellow'?'ЖОВТИЙ РІВЕНЬ · ':'ЧЕРВОНИЙ РІВЕНЬ · ')+'ПЕРЕЙДІТЬ В УКРИТТЯ':clearing?'ВІДБІЙ ТРИВОГИ · БУДЬТЕ ГОТОВІ ДО ПОВТОРНОЇ АТАКИ ВОРОГА':'ІНФОРМАЦІЙНИЙ ЕКРАН / ПОВІТРЯНА БЕЗПЕКА');
+ renderAlertTexts();
+}
+// Повноекранне оголошення: початок тривоги (червоний / жовтий) або відбій.
+function showTakeover(kind){
+ const overlay=$('threat-takeover');if(!overlay)return;
+ const texts={
+  alarm:['ЧЕРВОНИЙ РІВЕНЬ · м. ШЕПТИЦЬКИЙ','ПОВІТРЯНА<br>ТРИВОГА','НЕГАЙНО ПРЯМУЙТЕ В УКРИТТЯ'],
+  yellow:['ЖОВТИЙ РІВЕНЬ · м. ШЕПТИЦЬКИЙ','ЗАГРОЗА<br>БПЛА','ПРЯМУЙТЕ В УКРИТТЯ'],
+  allclear:['м. ШЕПТИЦЬКИЙ','ВІДБІЙ<br>ТРИВОГИ','БУДЬТЕ ГОТОВІ ДО ПОВТОРНОЇ АТАКИ ВОРОГА']
+ }[kind];
+ if(!texts)return;
+ overlay.dataset.kind=kind;
+ setText('tt-kicker',texts[0]);$('tt-title').innerHTML=texts[1];setText('tt-sub',texts[2]);
+ // Перезапуск CSS-анімацій, якщо оголошення вже показане.
+ overlay.hidden=true;void overlay.offsetWidth;overlay.hidden=false;overlay.setAttribute('aria-hidden','false');
+ clearTimeout(takeoverTimer);
+ takeoverTimer=setTimeout(()=>{overlay.hidden=true;overlay.setAttribute('aria-hidden','true');},kind==='allclear'?TAKEOVER_CLEAR_MS:TAKEOVER_DANGER_MS);
 }
 function alertState(state,time,startedAt=0){
  document.body.classList.remove('state-alarm','state-yellow','state-clear','state-watch','state-unknown');
  document.body.classList.add('state-'+state);
- const options={
-  alarm:['● ЧЕРВОНИЙ РІВЕНЬ','ПОВІТРЯНА ТРИВОГА','ПЕРЕЙДІТЬ<br>В УКРИТТЯ','ЧЕРВОНИЙ РІВЕНЬ ЗАГРОЗИ · НЕГАЙНО ПРЯМУЙТЕ В УКРИТТЯ'],
-  yellow:['● ЖОВТИЙ РІВЕНЬ','ЗАГРОЗА БПЛА','ПЕРЕЙДІТЬ<br>В УКРИТТЯ','ЖОВТИЙ РІВЕНЬ ЗАГРОЗИ · ПРЯМУЙТЕ В УКРИТТЯ'],
-  clear:['● ЛОКАЛЬНОЇ ТРИВОГИ НЕМАЄ','ЛОКАЛЬНИЙ СТАТУС','ТРИВОГУ НЕ<br>ЗАФІКСОВАНО','За отриманими даними для району тривоги не зафіксовано.'],
-  watch:['● Є ТРИВОГА В ІНШИХ РАЙОНАХ','УВАГА','ТРИВОГА<br>В ОБЛАСТІ','У деяких інших районах Львівської області є активні повідомлення.'],
-  unknown:['● ДАНІ НЕ ПІДТВЕРДЖЕНО','СТАТУС','СТАТУС<br>НЕВІДОМИЙ','Немає підтверджених свіжих даних.']
- };
- const current=options[state]||options.unknown;
- setText('live-mark',current[0]);setText('alert-label',current[1]);$('alert-headline').innerHTML=current[2];
- setText('alert-description',current[3]);setText('local-time',time||'—');
+ alertTime=time||'—';
  threatTransition(state,startedAt);
 }
 function fresh(result){return Boolean(result?.ok&&Number(result.age_seconds)<=180);}
@@ -621,15 +666,28 @@ function renderPower(now){
  block.title=`Графік погодинних відключень, група ${powerGroup}. Джерело: ${powerData?.source||'Львівобленерго'}${published?', станом на '+published:''}.`;
 }
 function clockTick(){updateThreatAnimation();const now=new Date();$('clock').replaceChildren(document.createTextNode(fmtClock.format(now)),(()=>{const seconds=document.createElement('span');seconds.className='seconds';seconds.textContent=':'+String(now.getSeconds()).padStart(2,'0');return seconds;})());setText('date',fmtDate.format(now));scheduleTick(now);renderPower(now);refreshBirthdays(now);minuteSilenceTick(now);}
+function demoScenario(kind){
+ // alarm / yellow — новий епізод (з повноекранним оголошенням), allclear — щойно скасована тривога.
+ if(kind==='alarm'||kind==='yellow')demoThreatRecord=null;
+ else if(kind==='allclear')demoThreatRecord={state:'alarm',checked:Date.now()};
+ else{demoThreatRecord=null;allClearUntil=0;const overlay=$('threat-takeover');if(overlay){clearTimeout(takeoverTimer);overlay.hidden=true;overlay.setAttribute('aria-hidden','true');}}
+ const state=kind==='allclear'?'clear':kind;
+ const local=state==='alarm'?[['lvivska','red']]:state==='yellow'?[['lvivska','yellow']]:[];
+ regionStatus=new Map([...local,['kharkivska','red'],['donetska','yellow']]);
+ alertState(state,'ТЕСТ · '+fmtClock.format(new Date()),isDanger(state)?Date.now():0);
+ drawMap();
+ for(const button of document.querySelectorAll('#test-panel [data-scenario]'))button.classList.toggle('active',button.dataset.scenario===kind);
+}
 function demoMode(){
- const danger=demo==='alarm';$('demo-watermark').hidden=false;alertState(danger?'alarm':demo==='yellow'?'yellow':'clear','ТЕСТ · 12:45',Date.now());connection(true,'ДЕМОНСТРАЦІЯ');setText('map-time','ТЕСТОВИЙ РЕЖИМ');
- regionStatus=new Map(danger?[['lvivska','red'],['kharkivska','red'],['donetska','yellow']]:demo==='yellow'?[['lvivska','yellow'],['kharkivska','red'],['donetska','yellow']]:[['kharkivska','red'],['donetska','yellow']]);
+ $('demo-watermark').hidden=false;connection(true,'ДЕМОНСТРАЦІЯ');setText('map-time','ТЕСТОВИЙ РЕЖИМ');
  districtStatus=new Map([['brovarskii-raion',{aliases:['Броварський район','Brovarskyi district','brovarskii-raion'],level:'yellow'}],['sumskii-raion',{aliases:['Сумський район','Sumy district'],level:'yellow'}],['shostkynskyi-raion',{aliases:['Шосткинський район','Shostka district'],level:'red'}]]);
  setText('map-stats','ТЕСТОВІ СТАТУСИ');
  const now=new Date();const base=dateKeyInTZ(now);
  showWeather({temperature_2m:12,apparent_temperature:9,weather_code:3,wind_speed_10m:13,time:base+'T13:00'},
   {time:[base,base,base,base,base],temperature_2m_max:[14,13,12,11,10],temperature_2m_min:[7,6,5,4,3],weather_code:[3,2,61,71,3],precipitation_probability_max:[10,20,40,55,15]},'ТЕСТ');
- drawMap();
+ const panel=$('test-panel');
+ if(panel){panel.hidden=false;panel.addEventListener('click',event=>{const button=event.target.closest('[data-scenario]');if(button)demoScenario(button.dataset.scenario);});}
+ demoScenario(['alarm','yellow','allclear'].includes(demo)?demo:'clear');
 }
 clockTick();setInterval(clockTick,1000);loadPower();setInterval(loadPower,powerCfg.refreshMs||300000);loadBirthdays();setInterval(loadBirthdays,cfg.refresh?.birthdaysMs||900000);if(demo)demoMode();loadGeometry();
 if(!demo){

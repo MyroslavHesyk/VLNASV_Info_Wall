@@ -10,7 +10,7 @@
 <title>Військовий ліцей — інформаційний екран</title>
 <link rel="icon" type="image/png" href="assets/crest.png">
 <link rel="stylesheet" href="assets/fonts.css?v=2">
-<link rel="stylesheet" href="assets/app.css?v=5">
+<link rel="stylesheet" href="assets/app.css?v=7">
 </head>
 <body class="state-unknown">
 <div class="wall-shell">
@@ -50,6 +50,8 @@
         <g id="borders-layer"></g>
         <g id="capital-layer" aria-label="Окрема позначка міста Києва"></g>
         <g id="map-pin-layer" aria-label="Розташування ліцею">
+          <circle id="pin-wave-1" cx="0" cy="0" r="8" class="pin-wave"/>
+          <circle id="pin-wave-2" cx="0" cy="0" r="8" class="pin-wave pin-wave-late"/>
           <circle id="pin-halo" cx="0" cy="0" r="15" class="pin-halo"/>
           <circle id="pin-main" cx="0" cy="0" r="6" class="pin-main"/>
           <circle id="pin-core" cx="0" cy="0" r="2" class="pin-core"/>
@@ -75,7 +77,9 @@
       <div class="card-heading"><span>02 / ЛОКАЛЬНИЙ СТАТУС</span><span class="live-mark" id="live-mark">● ОЧІКУВАННЯ</span></div>
       <div class="alert-content">
         <div id="alert-icon" class="alert-icon" aria-hidden="true">
-          <svg viewBox="0 0 64 64"><path d="M32 8 60 56H4L32 8Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M32 25v15" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="47" r="2.5" fill="currentColor"/></svg>
+          <svg class="icon-warning" viewBox="0 0 64 64"><path d="M32 8 60 56H4L32 8Z" fill="none" stroke="currentColor" stroke-width="3"/><g class="icon-exclaim"><path d="M32 25v15" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="47" r="2.5" fill="currentColor"/></g></svg>
+          <svg class="icon-drone" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M17 17 47 47M47 17 17 47"/><circle cx="14" cy="14" r="9" opacity=".35"/><circle cx="50" cy="14" r="9" opacity=".35"/><circle cx="14" cy="50" r="9" opacity=".35"/><circle cx="50" cy="50" r="9" opacity=".35"/><path class="rotor" style="transform-origin:14px 14px" d="M5 14h18"/><path class="rotor" style="transform-origin:50px 14px" d="M41 14h18"/><path class="rotor" style="transform-origin:14px 50px" d="M5 50h18"/><path class="rotor" style="transform-origin:50px 50px" d="M41 50h18"/></g><rect x="25" y="25" width="14" height="14" rx="3" fill="currentColor"/></svg>
+          <svg class="icon-shield" viewBox="0 0 64 64"><path d="M32 5 54 13v17c0 14-9.5 24.5-22 29C19.5 54.5 10 44 10 30V13L32 5Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path class="icon-check" d="M21 32l8 8 15-16" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" pathLength="100"/></svg>
         </div>
         <div><div class="alert-label" id="alert-label">МІСЦЕВИЙ СТАТУС</div><h2 class="alert-headline" id="alert-headline">СТАТУС<br>НЕВІДОМИЙ</h2></div>
       </div>
@@ -147,9 +151,30 @@
     <div class="silence-progress" aria-hidden="true"><div id="minute-silence-progress"></div></div>
   </div>
 </div>
+<div class="ambient-frame" aria-hidden="true"></div>
+<div id="threat-takeover" class="threat-takeover" data-kind="alarm" hidden aria-hidden="true" role="alert">
+  <div class="tt-stripes tt-top"></div>
+  <div class="tt-rings" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="tt-content">
+    <div class="tt-kicker" id="tt-kicker"></div>
+    <h2 class="tt-title" id="tt-title"></h2>
+    <p class="tt-sub" id="tt-sub"></p>
+    <div class="tt-bar" aria-hidden="true"><div></div></div>
+  </div>
+  <div class="tt-stripes tt-bottom"></div>
+</div>
+<div id="test-panel" class="test-panel" hidden>
+  <span class="test-panel-title">ТЕСТ АНІМАЦІЙ</span>
+  <button type="button" data-scenario="alarm">Червона тривога</button>
+  <button type="button" data-scenario="yellow">Жовта · БПЛА</button>
+  <button type="button" data-scenario="allclear">Відбій</button>
+  <button type="button" data-scenario="clear">Без тривоги</button>
+  <a href="?preview=silence">Хвилина мовчання</a>
+  <a href="./">Вийти</a>
+</div>
 <div id="demo-watermark" class="demo-watermark" hidden>ДЕМОНСТРАЦІЯ · НЕ РЕАЛЬНА ТРИВОГА</div>
 <script src="assets/config.js?v=3"></script>
 <script src="assets/geo-aliases.js?v=8"></script>
-<script src="assets/app.js?v=11" defer></script>
+<script src="assets/app.js?v=12" defer></script>
 </body>
 </html>
