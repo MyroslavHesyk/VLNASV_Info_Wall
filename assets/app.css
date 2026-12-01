@@ -555,12 +555,12 @@ body.all-clear .alarm-intro-meter>div{background:var(--white)}
 
 /* Повноекранне оголошення */
 .threat-takeover{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;overflow:hidden;
-  --tt-a:#E53935;--tt-b:#B71C1C;--tt-c:#2A0404;--tt-ink:var(--white);--tt-stripe:rgba(0,0,0,.45);--tt-life:12s;
+  --tt-a:#E53935;--tt-b:#B71C1C;--tt-c:#2A0404;--tt-ink:var(--white);--tt-stripe:rgba(0,0,0,.45);--tt-life:300s;
   background:radial-gradient(circle at 50% 45%,var(--tt-a) 0,var(--tt-b) 42%,var(--tt-c) 100%);color:var(--tt-ink);
-  animation:ttLife var(--tt-life) ease forwards}
+  animation:ttIn .5s ease both,ttOut .8s ease calc(var(--tt-life) - .8s) forwards}
 .threat-takeover[data-kind="yellow"]{--tt-a:#FFB300;--tt-b:#F39200;--tt-c:#3D2400;--tt-ink:var(--black);--tt-stripe:rgba(0,0,0,.55)}
-.threat-takeover[data-kind="allclear"]{--tt-a:#43A047;--tt-b:#2E7D32;--tt-c:#06210A;--tt-stripe:rgba(255,255,255,.18);--tt-life:9s}
-.threat-takeover[data-kind="alarm"]{animation:ttLife var(--tt-life) ease forwards,ttStrobe 1s steps(2,end) 3}
+.threat-takeover[data-kind="allclear"]{--tt-a:#43A047;--tt-b:#2E7D32;--tt-c:#06210A;--tt-stripe:rgba(255,255,255,.18)}
+.threat-takeover[data-kind="alarm"]{animation:ttIn .5s ease both,ttOut .8s ease calc(var(--tt-life) - .8s) forwards,ttStrobe 1s steps(2,end) 3}
 .tt-content{position:relative;z-index:2;text-align:center;padding:0 4vw;display:flex;flex-direction:column;align-items:center;gap:clamp(10px,1.4vw,26px)}
 .tt-kicker{font-size:clamp(14px,1.3vw,26px);font-weight:800;letter-spacing:3px;opacity:0;animation:ttRise .6s .25s ease forwards}
 .tt-title{margin:0;font-family:"UAF Sans",Arial,sans-serif;font-weight:700;font-size:clamp(64px,9.5vw,190px);line-height:.95;letter-spacing:1px;
@@ -577,7 +577,8 @@ body.all-clear .alarm-intro-meter>div{background:var(--white)}
 .tt-top{top:0}.tt-bottom{bottom:0;animation-direction:reverse}
 .threat-takeover[data-kind="allclear"] .tt-stripes{animation-duration:3s}
 .threat-takeover[data-kind="allclear"] .tt-rings i{animation-duration:4.5s}
-@keyframes ttLife{0%{opacity:0}4%{opacity:1}92%{opacity:1}100%{opacity:0;visibility:hidden}}
+@keyframes ttIn{from{opacity:0}to{opacity:1}}
+@keyframes ttOut{to{opacity:0;visibility:hidden}}
 @keyframes ttStrobe{50%{filter:brightness(1.35)}}
 @keyframes ttSlam{0%{transform:scale(1.6);opacity:0;filter:blur(12px)}100%{transform:scale(1);opacity:1;filter:blur(0)}}
 @keyframes ttTitleBeat{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}

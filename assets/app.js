@@ -270,8 +270,8 @@ function findThreatStart(state,local,global){
 const threatStorageKey='vlnasv-info-wall-threat-v4';
 const INTRO_MS=180000;          // «початок тривоги»: прискорена анімація й шкала 3 хв
 const ALL_CLEAR_MS=5*60000;     // зелений «відбій» після локальної тривоги
-const TAKEOVER_DANGER_MS=12000; // повноекранне оголошення на початку тривоги
-const TAKEOVER_CLEAR_MS=9000;   // повноекранне оголошення відбою
+const TAKEOVER_DANGER_MS=5*60000; // повноекранне оголошення на початку тривоги — 5 хв
+const TAKEOVER_CLEAR_MS=5*60000;  // повноекранне оголошення відбою — 5 хв
 let allClearUntil=0,alertTime='—',renderedAlertKey='',takeoverTimer=0;
 // У тестовому режимі стан тримаємо в пам'яті, щоб не змішувати його з реальним записом вкладки.
 let demoThreatRecord=null;
