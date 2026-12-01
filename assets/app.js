@@ -15,16 +15,18 @@ const fmtWeekdayShort = new Intl.DateTimeFormat('uk-UA',{weekday:'short',timeZon
 const fmtParts = new Intl.DateTimeFormat('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:TZ});
 const fmtDateParts = new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:TZ});
 const fmtMemorialParts = new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZone:TZ});
+// Окрім українських назв і поширеної латиниці, враховано транслітерацію slug-ів Tryvoha.online
+// (donecka-oblast, xarkivska-oblast, cernigivska-oblast тощо — див. /api/v1/regions).
 const oblastAlias = [
- ['lvivska',['львів','lviv','lwow']],['vinnytska',['вінниц','vinnyts','vinnits']],['volynska',['волин','volyn']],
- ['dnipropetrovska',['дніпропетров','dnipropetrov']],['donetska',['донецьк','donetsk']],['zhytomyrska',['житомир','zhytomyr']],
+ ['lvivska',['львів','lviv','lwow']],['vinnytska',['вінниц','vinnyts','vinnits','vinnick']],['volynska',['волин','volyn','volinsk']],
+ ['dnipropetrovska',['дніпропетров','dnipropetrov']],['donetska',['донецьк','donetsk','doneck']],['zhytomyrska',['житомир','zhytomyr','zitomir']],
  ['zakarpatska',['закарпат','zakarpat','transcarpath']],['zaporizka',['запоріз','zaporiz','zaporoz']],
  ['ivano-frankivska',['іванофранків','ivanofrank']],['kirovohradska',['кіровоград','kirovohrad','kirovograd']],
  ['kyivska',['київська','kyivska','kievska','kyivoblast','kievoblast']],['luhanska',['луганськ','luhansk','lugansk']],
- ['mykolaivska',['миколаїв','mykolaiv','mykolayiv']],['odeska',['одеськ','odes','odess']],['poltavska',['полтав','poltav']],
+ ['mykolaivska',['миколаїв','mykolaiv','mykolayiv','mikolayiv','mikolaiv']],['odeska',['одеськ','odes','odess']],['poltavska',['полтав','poltav']],
  ['rivnenska',['рівнен','rivn','rovno']],['sumska',['сумськ','sums','sumy']],['ternopilska',['тернопіл','ternopil']],
- ['kharkivska',['харків','kharkiv','kharkov']],['khersonska',['херсон','kherson']],['khmelnytska',['хмельниц','khmelnyts','khmelnits']],
- ['cherkaska',['черкас','cherkas']],['chernihivska',['чернігів','chernihiv']],['chernivetska',['чернівц','chernivets']],
+ ['kharkivska',['харків','kharkiv','kharkov','xarkiv']],['khersonska',['херсон','kherson','xerson']],['khmelnytska',['хмельниц','khmelnyts','khmelnits','xmelnyc','xmelnic']],
+ ['cherkaska',['черкас','cherkas','cerkas']],['chernihivska',['чернігів','chernihiv','cernigiv']],['chernivetska',['чернівц','chernivets','cernivec']],
  ['crimea',['крим','крым','crimea','krym']],['sevastopol',['севастопол','sevastopol']],['kyiv',['містокиїв','cityofkyiv','cityofkiev','київмісто','міськрадакиєва']]
 ];
 let featuresOblast=[], featuresDistrict=[], fallbackOutline=[];
@@ -63,8 +65,25 @@ const parentRegionCache=new WeakMap();
 function regionFromShape(feature){
  if(parentRegionCache.has(feature))return parentRegionCache.get(feature);
  let result='';const outer=outerRings(feature).sort((a,b)=>(b?.length||0)-(a?.length||0))[0];
- if(outer?.length){let lon=0,lat=0;for(const xy of outer){lon+=xy[0];lat+=xy[1];}const sample=[lon/outer.length,lat/outer.length];for(const oblast of featuresOblast){if(outerRings(oblast).some(ring=>pointInRing(sample,ring))){result=oblastFor(oblast);if(result)break;}}}
+ const oblastAt=point=>{for(const oblast of featuresOblast){if(outerRings(oblast).some(ring=>pointInRing(point,ring))){const key=oblastFor(oblast);if(key)return key;}}return '';};
+ if(outer?.length){
+  let lon=0,lat=0;for(const xy of outer){lon+=xy[0];lat+=xy[1];}
+  result=oblastAt([lon/outer.length,lat/outer.length]);
+  // Центр увігнутого контуру (напр. Ізмаїльський район) може лежати поза областю — голосуємо вершинами.
+  if(!result){
+   const votes=new Map(),step=Math.max(1,Math.floor(outer.length/40));
+   for(let i=0;i<outer.length;i+=step){const key=oblastAt(outer[i]);if(key)votes.set(key,(votes.get(key)||0)+1);}
+   result=[...votes.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';
+  }
+ }
  parentRegionCache.set(feature,result);return result;
+}
+// Область району. Межі районів у GeoJSON мають лише назву, а пошук області за назвою помилковий:
+// «Сєвєродонецький» містить «донецьк» і потрапляв до Донецької області. Тому спершу — геометрія.
+const fixedDistrictRegion={'fixed:sheptytskyi':'lvivska','fixed:siverskodonetskyi':'luhanska'};
+function districtRegion(feature){
+ for(const name of descriptors(feature)){const fixed=fixedDistrictRegion[targetedDistrictKey(name)];if(fixed)return fixed;}
+ return regionFromShape(feature)||oblastFor(feature);
 }
 // ТІЛЬКИ ДВА перейменовані райони. Інші назви обробляються так само, як у V6.
 function targetedDistrictKey(value) {
@@ -129,6 +148,30 @@ function districtDisplayName(feature) {
   if(key==='fixed:siverskodonetskyi') return 'Сіверськодонецький район';
   return name;
 }
+// м. Київ (slug "kyiv" в API) не має окремої фігури в regiony.geojson: місто — це внутрішній
+// контур («дірка») Київської області. Беремо його як межу міста; якщо його немає — коло.
+const KYIV_CENTER=[30.5234,50.4501];
+let kyivRingCache=null;
+function kyivRing(){
+ if(kyivRingCache!==null)return kyivRingCache;
+ kyivRingCache=false;
+ for(const feature of featuresOblast){
+  if(oblastFor(feature)!=='kyivska')continue;
+  const g=feature.geometry;const polygons=g?.type==='Polygon'?[g.coordinates]:g?.type==='MultiPolygon'?g.coordinates:[];
+  for(const polygon of polygons){for(const ring of polygon.slice(1)){if(pointInRing(KYIV_CENTER,ring)){kyivRingCache=ring;return ring;}}}
+ }
+ return kyivRingCache;
+}
+function drawCapital(){
+ const layer=$('capital-layer');if(!layer)return;layer.replaceChildren();
+ const level=regionStatus.get('kyiv')||'';
+ const ring=featuresOblast.length?kyivRing():false;
+ let shape;
+ if(ring)shape=S('path',{d:pathFor({type:'Polygon',coordinates:[ring]}),class:'map-capital '+level});
+ else{const [x,y]=coord(KYIV_CENTER[0],KYIV_CENTER[1]);shape=S('circle',{cx:x,cy:y,r:11,class:'map-capital '+level});}
+ const title=S('title');title.textContent='м. Київ · '+(level==='red'?'червоний рівень':level==='yellow'?'жовтий рівень':'активну тривогу не зафіксовано');
+ shape.append(title);layer.append(shape);
+}
 function pin(){const [x,y]=coord(cfg.lon,cfg.lat);for(const id of ['pin-halo','pin-main','pin-core']){const el=$(id);if(el){el.setAttribute('cx',x);el.setAttribute('cy',y);}}}
 function drawMap(){
  const oblastLayer=$('oblasts-layer'),districtLayer=$('districts-layer'),bordersLayer=$('borders-layer');
@@ -137,13 +180,14 @@ function drawMap(){
  for(const feature of oblastFeatures){if(!feature?.geometry)continue;const slug=oblastFor(feature);const crimea=isCrimeaRegion(slug);const level=crimea?'red':regionStatus.get(slug)||'';const path=S('path',{d:pathFor(feature.geometry),class:'map-oblast '+level});const title=S('title');title.textContent=bestName(feature)+' · '+(crimea?'постійне умовне забарвлення Криму (не сигнал API)':level==='red'?'червоний рівень':level==='yellow'?'жовтий рівень':'активну тривогу не зафіксовано');path.append(title);oblastLayer.append(path);}
  if(featuresOblast.length){for(const feature of featuresOblast){if(!feature?.geometry)continue;const border=S('path',{d:pathFor(feature.geometry),class:'map-border'});bordersLayer.append(border);}}
  let matched=0;
- for(const feature of featuresDistrict){if(!feature?.geometry)continue;const region=oblastFor(feature)||regionFromShape(feature);const match=districtMatches(feature);const regional=regionStatus.get(region)||'';
+ for(const feature of featuresDistrict){if(!feature?.geometry)continue;const region=districtRegion(feature);const match=districtMatches(feature);const regional=regionStatus.get(region)||'';
    // Як у V6; додано тільки статичне червоне забарвлення Криму.
    const crimea=isCrimeaDistrict(feature,region);
    const level=(crimea||regional==='red'||match?.level==='red')?'red':(regional==='yellow'||match?.level==='yellow')?'yellow':'';
    if(match)matched++;
    const path=S('path',{d:pathFor(feature.geometry),class:'map-district '+level});const title=S('title');title.textContent=districtDisplayName(feature)+' · '+(crimea?'постійне умовне забарвлення Криму (не сигнал API)':level==='red'?'червоний рівень':level==='yellow'?'жовтий рівень':'активну тривогу не зафіксовано');path.append(title);districtLayer.append(path);
  }
+ drawCapital();
  pin();
  const message=!geoLoaded?'Не вдалося завантажити межі областей.':!geoDistrictsLoaded?'Межі районів недоступні — перевірте доступ до геоданих.':'';
  setText('map-message',message);
@@ -217,7 +261,7 @@ function findThreatStart(state,local,global){
  }
  const globalItems=freshAlerts(global);
  if(globalItems){
-  items.push(...globalItems.filter(a=>a.level===want&&((a.type==='district'&&locallyRelevant(a)&&a.oblast_slug===cfg.oblastSlug)||((a.type==='state'||a.type==='oblast')&&a.slug===cfg.oblastSlug))));
+  items.push(...globalItems.filter(a=>a.level===want&&((a.type!=='state'&&a.type!=='oblast'&&locallyRelevant(a))||((a.type==='state'||a.type==='oblast')&&isOwnOblast(a.slug)))));
  }
  const times=items.map(a=>parseStartedAt(a.started_at||a.start_time||a.startAt||a.startedAt)).filter(Boolean);
  return times.length?Math.min(...times):0;
@@ -276,7 +320,16 @@ function alertState(state,time,startedAt=0){
 }
 function fresh(result){return Boolean(result?.ok&&Number(result.age_seconds)<=180);}
 function freshAlerts(result){if(!fresh(result)||!Array.isArray(result.data?.alerts))return null;const timestamp=Date.parse(result.data.updated_at||'');if(Number.isFinite(timestamp)&&Date.now()-timestamp>180000)return null;return result.data.alerts;}
-function locallyRelevant(alert){const text=normalized([alert?.name_uk,alert?.name_en,alert?.name,alert?.slug].join(' '));return (cfg.districtPatterns||[]).some(pattern=>text.includes(normalized(pattern)));}
+// API приймає slug області з суфіксом "-oblast" і без нього (lvivska / lvivska-oblast).
+function oblastSlugKey(value){return String(value||'').toLowerCase().replace(/-oblast$/,'');}
+function isOwnOblast(value){return Boolean(value)&&oblastSlugKey(value)===oblastSlugKey(cfg.oblastSlug);}
+// Міські громади типу "m-xarkiv-ta-xarkivska-teritorialna-gromada" не є цілою областю.
+function isCityCommunitySlug(value){return /teritorialna-gromada|hromada/.test(String(value||''));}
+function locallyRelevant(alert){
+ // Збіг назви з іншої області (наприклад, схожа назва громади) не вважається локальним.
+ if(alert?.oblast_slug&&!isOwnOblast(alert.oblast_slug))return false;
+ const text=normalized([alert?.name_uk,alert?.name_en,alert?.name,alert?.slug].join(' '));return (cfg.districtPatterns||[]).some(pattern=>text.includes(normalized(pattern)));
+}
 function levelState(level){return level==='yellow'?'yellow':'alarm';}
 function localState(local,global){
  if(fresh(local)&&typeof local.data?.active==='boolean'){
@@ -291,11 +344,12 @@ function localState(local,global){
    return 'clear';
  }
  const alerts=freshAlerts(global);if(!alerts)return 'unknown';
- const wholeOblast=alerts.find(item=>item.slug===cfg.oblastSlug&&(item.type==='state'||item.type==='oblast'));
- const localDistrict=alerts.find(locallyRelevant);
+ const wholeOblast=alerts.find(item=>isOwnOblast(item.slug)&&(item.type==='state'||item.type==='oblast'));
+ const localItems=alerts.filter(locallyRelevant);
+ const localDistrict=localItems.find(item=>item.level==='red')||localItems[0];
  if(wholeOblast?.level==='red'||localDistrict?.level==='red')return 'alarm';
  if(wholeOblast?.level==='yellow'||localDistrict?.level==='yellow')return 'yellow';
- const nearby=alerts.filter(item=>item.oblast_slug===cfg.oblastSlug);
+ const nearby=alerts.filter(item=>isOwnOblast(item.oblast_slug));
  return nearby.length?'watch':'clear';
 }
 function addStatus(map,key,level){if(!key)return;const previous=map.get(key);map.set(key,previous==='red'||level==='red'?'red':'yellow');}
@@ -303,7 +357,7 @@ function processAlerts(result){
  regionStatus.clear();districtStatus.clear();const alerts=freshAlerts(result);if(!alerts)return false;
  for(const alert of alerts){
    const level=alert.level==='yellow'?'yellow':'red';
-   if(alert.type==='state'||alert.type==='oblast'){addStatus(regionStatus,canonical(alert.slug)||alert.slug,level);}
+   if(alert.type==='state'||alert.type==='oblast'){if(!isCityCommunitySlug(alert.slug))addStatus(regionStatus,canonical(alert.slug)||canonical(alert.name_uk)||alert.slug,level);}
    else if(alert.type==='district'){
      const aliases=[alert.name_uk,alert.name_en,alert.name,alert.slug].filter(Boolean);
      if(aliases.length)districtStatus.set(alert.slug||normalized(aliases[0]),{aliases,level,oblast:alert.oblast_slug,slug:alert.slug});
@@ -329,6 +383,10 @@ async function pollAlerts(){
    if(!globalOk)setText('map-stats','НЕМАЄ АКТУАЛЬНОЇ ІНФОРМАЦІЇ');
    drawMap();
  }catch(_){
+   // Один збійний запит не скидає актуальний статус (зокрема «ПЕРЕЙДІТЬ В УКРИТТЯ»):
+   // останні дані лишаються до порогу staleAfterMs, далі спрацьовує перевірка застарілості.
+   const staleAfter=cfg.refresh?.staleAfterMs||210000;
+   if(lastGood&&Date.now()-lastGood<=staleAfter){connection(false,'ЗБІЙ ЗВ’ЯЗКУ · ПОВТОР');return;}
    regionStatus.clear();districtStatus.clear();alertState('unknown','—');
    connection(false,'ПОМИЛКА API');setText('map-time','НЕМАЄ ДАНИХ');
    setText('map-stats','НЕМАЄ АКТУАЛЬНОЇ ІНФОРМАЦІЇ');drawMap();

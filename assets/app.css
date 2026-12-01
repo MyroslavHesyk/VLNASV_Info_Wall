@@ -48,6 +48,8 @@ body{overflow:hidden}
 .map-oblast.red{fill:var(--alert-red)}.map-oblast.yellow{fill:var(--alert-yellow)}
 .map-district{fill:var(--mundyr);stroke:rgba(255,255,255,.42);stroke-width:.48;vector-effect:non-scaling-stroke;stroke-linejoin:round;transition:fill .35s}
 .map-district.red{fill:var(--alert-red);stroke:rgba(255,255,255,.62)}.map-district.yellow{fill:var(--alert-yellow);stroke:rgba(255,255,255,.62)}.map-district.unknown{fill:var(--mundyr)}
+.map-capital{fill:var(--mundyr);stroke:rgba(255,255,255,.85);stroke-width:1.1;vector-effect:non-scaling-stroke;stroke-linejoin:round;transition:fill .35s}
+.map-capital.red{fill:var(--alert-red)}.map-capital.yellow{fill:var(--alert-yellow)}
 .map-border{fill:none;stroke:rgba(255,255,255,.88);stroke-width:1.05;vector-effect:non-scaling-stroke;pointer-events:none}
 #map-pin-layer{pointer-events:none}.pin-halo{fill:none;stroke:var(--gold);stroke-width:2.5;opacity:.95}.pin-main{fill:var(--gold);stroke:var(--black);stroke-width:2.5}.pin-core{fill:var(--black)}
 .map-message{position:absolute;bottom:3%;left:2%;padding:8px 12px;background:rgba(0,0,0,.86);border:1px solid var(--gold);font-size:clamp(11px,.72vw,14px);color:var(--white);line-height:1.35;max-width:80%;font-weight:600}

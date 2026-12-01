@@ -11,7 +11,8 @@ window.WALL_CONFIG = {
     "шептицьк",
     "червоноградськ",
     "sheptytsk",
-    "chervonohrad"
+    "chervonohrad",
+    "septick"
   ],
   "shelterUrl": "",
   "api": {
