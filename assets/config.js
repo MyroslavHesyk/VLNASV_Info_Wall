@@ -15,6 +15,11 @@ window.WALL_CONFIG = {
     "septick"
   ],
   "shelterUrl": "",
+  "power": {
+    "group": "6.2",
+    "dataUrl": "data/power-outages.json",
+    "refreshMs": 300000
+  },
   "api": {
     "alertsUrl": "https://tryvoha.online/api/v1/alerts",
     "alertsFallbackUrl": "https://xn--80adds5ajn.online/api/v1/alerts",

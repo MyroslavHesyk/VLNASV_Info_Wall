@@ -547,22 +547,80 @@ function scheduleTick(date){
  const marker=$('timeline-now');marker.hidden=minutes<start||minutes>end;if(!marker.hidden)marker.style.left=(((minutes-start)/(end-start))*100)+'%';
  const exactPoint=timelinePoints.find(point=>point.minute===minutes);
  const active=timelineSegments.find(segment=>minutes>=segment.from&&minutes<segment.to);
- const next=schedule.items.map(item=>({...item,from:toMinute(item.start),to:toMinute(item.end)})).filter(item=>item.from>minutes).sort((a,b)=>a.from-b.from)[0];
- const nextText=next?`Далі: ${next.short||next.label} о ${next.start}`:'';
- if(exactPoint){setText('schedule-status',exactPoint.label.toUpperCase());setText('schedule-next',nextText||`Час за розпорядком: ${exactPoint.time}`);return;}
- if(minutes<start){setText('schedule-status','ДО ПОЧАТКУ РОЗПОРЯДКУ');setText('schedule-next',`Початок дня: ${schedule.points?.[0]?.label||'підйом'} о ${schedule.start}`);return;}
- if(minutes>=end){setText('schedule-status','ВІДБІЙ');setText('schedule-next',`За розпорядком — о ${schedule.end}.`);return;}
+ if(exactPoint){setText('schedule-status',exactPoint.label.toUpperCase());return;}
+ if(minutes<start){setText('schedule-status','ДО ПОЧАТКУ РОЗПОРЯДКУ');return;}
+ if(minutes>=end){setText('schedule-status','ВІДБІЙ');return;}
  if(active&&active.type!=='gap'){
-   const left=active.to-minutes;setText('schedule-status',(active.short||active.label).toLocaleUpperCase('uk-UA'));
-   setText('schedule-next',`До завершення ${left} хв · ${toTime(active.from)}–${toTime(active.to)}${next?' · '+nextText:''}`);return;
+   setText('schedule-status',(active.short||active.label).toLocaleUpperCase('uk-UA'));return;
  }
- const prev=[...timelineSegments].reverse().find(segment=>segment.to<=minutes&&segment.type!=='gap');
  if(minutes<start+10&&schedule.points?.some(point=>toMinute(point.time)===start))setText('schedule-status','ПІСЛЯ ПІДЙОМУ');
  else if(active?.label==='Перерва між уроками')setText('schedule-status','ПЕРЕРВА МІЖ УРОКАМИ');
  else setText('schedule-status','МІЖ ЗАХОДАМИ');
- const gapLeft=active?active.to-minutes:null;setText('schedule-next',`${gapLeft!==null?`До наступного заходу ${gapLeft} хв. `:''}${nextText||'Наступний захід не визначений.'}`);
+
 }
-function clockTick(){updateThreatAnimation();const now=new Date();$('clock').replaceChildren(document.createTextNode(fmtClock.format(now)),(()=>{const seconds=document.createElement('span');seconds.className='seconds';seconds.textContent=':'+String(now.getSeconds()).padStart(2,'0');return seconds;})());setText('date',fmtDate.format(now));scheduleTick(now);refreshBirthdays(now);minuteSilenceTick(now);}
+// ---- Графік відключень електроенергії (Львівобленерго) ----
+// Дані кладе в data/power-outages.json GitHub Actions (scripts/fetch_power_outages.py),
+// бо API постачальника не дозволяє CORS-запити з цього сайту. Хвилини до відключення
+// рахуються тут, за годинником екрана.
+const powerCfg=cfg.power||{};
+const powerGroup=String(powerCfg.group||'');
+let powerData=null,powerRenderKey='';
+async function loadPower(){
+ if(!powerCfg.dataUrl||!powerGroup)return;
+ try{
+  const json=await fetchJson(powerCfg.dataUrl+'?t='+Math.floor(Date.now()/60000),15000,'no-store');
+  if(!json||typeof json.days!=='object')throw new Error('power_format');
+  powerData=json;
+ }catch(_){/* лишаємо попередні дані; без них блок покаже «недоступний» */}
+ powerRenderKey='';renderPower(new Date());
+}
+function shiftDateKey(key,days){const d=new Date(key+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
+function powerDay(key){const day=powerData?.days?.[key];return day?{published:day.published||'',info:day.groups?.[powerGroup]||null}:null;}
+function powerIntervals(info){return (info?.intervals||[]).map(([a,b])=>{const from=toMinute(a);let to=toMinute(b);if(!(to>from))to=1440;return {from,to,label:`${a}–${b==='24:00'?'24:00':b}`};}).filter(x=>Number.isFinite(x.from)&&Number.isFinite(x.to)).sort((a,b)=>a.from-b.from);}
+function durationText(min){const h=Math.floor(min/60),m=min%60;return h?`${h} год${m?' '+String(m).padStart(2,'0')+' хв':''}`:`${Math.max(1,m)} хв`;}
+function dayPlanText(prefix,day){
+ if(!day||!day.info)return `${prefix}: графік ще не оприлюднено`;
+ const list=powerIntervals(day.info);
+ if(list.length)return `${prefix}: <b>${list.map(x=>x.label).join(', ')}</b>`;
+ if(day.info.status==='power')return `${prefix}: <b>без відключень</b>`;
+ return `${prefix}: ${escapeHtml(day.info.text||'немає даних')}`;
+}
+function escapeHtml(value){return String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+function renderPower(now){
+ const block=$('power-block');if(!block||!powerGroup)return;
+ const todayKey=dateKeyInTZ(now),tomorrowKey=shiftDateKey(todayKey,1);
+ const parts=Object.fromEntries(fmtParts.formatToParts(now).map(p=>[p.type,p.value]));
+ const minutes=Number(parts.hour)*60+Number(parts.minute);
+ let state='unknown',status='',detail='';
+ const today=powerDay(todayKey),tomorrow=powerDay(tomorrowKey);
+ if(!powerData){status='ГРАФІК ВІДКЛЮЧЕНЬ НЕДОСТУПНИЙ';}
+ else if(!today?.info){status='ГРАФІК НА СЬОГОДНІ ЩЕ НЕ ОПРИЛЮДНЕНО';detail=dayPlanText('Завтра',tomorrow);}
+ else{
+  const list=powerIntervals(today.info);
+  const current=list.find(x=>minutes>=x.from&&minutes<x.to);
+  const upcoming=list.find(x=>x.from>minutes);
+  if(current){
+   state='off';
+   const endsAt=current.to>=1440?'24:00':toTime(current.to);
+   status=`СВІТЛА НЕМАЄ · ДО ${endsAt} (ЩЕ ${durationText(current.to-minutes).toUpperCase()})`;
+  }else if(upcoming){
+   const left=upcoming.from-minutes;state=left<=60?'soon':'on';
+   status=`ВІДКЛЮЧЕННЯ О ${toTime(upcoming.from)} · ЧЕРЕЗ ${durationText(left).toUpperCase()}`;
+  }else if(list.length){state='on';status='СЬОГОДНІ ВІДКЛЮЧЕНЬ БІЛЬШЕ НЕ БУДЕ';}
+  else if(today.info.status==='power'){state='on';status='СЬОГОДНІ ВІДКЛЮЧЕНЬ НЕ ЗАПЛАНОВАНО';}
+  else{status=String(today.info.text||'НЕМАЄ ДАНИХ ДЛЯ ГРУПИ').toLocaleUpperCase('uk-UA');}
+  detail=[list.length?dayPlanText('Сьогодні',today):'',dayPlanText('Завтра',tomorrow)].filter(Boolean).join(' · ');
+ }
+ const published=today?.published||tomorrow?.published||'';
+ const key=[state,status,detail,published].join('|');
+ if(key===powerRenderKey)return;powerRenderKey=key;
+ block.dataset.state=state;
+ setText('power-kicker-text',`ЕЛЕКТРОЕНЕРГІЯ · ГРУПА ${powerGroup}`);
+ setText('power-status',status);
+ $('power-detail').innerHTML=detail;
+ block.title=`Графік погодинних відключень, група ${powerGroup}. Джерело: ${powerData?.source||'Львівобленерго'}${published?', станом на '+published:''}.`;
+}
+function clockTick(){updateThreatAnimation();const now=new Date();$('clock').replaceChildren(document.createTextNode(fmtClock.format(now)),(()=>{const seconds=document.createElement('span');seconds.className='seconds';seconds.textContent=':'+String(now.getSeconds()).padStart(2,'0');return seconds;})());setText('date',fmtDate.format(now));scheduleTick(now);renderPower(now);refreshBirthdays(now);minuteSilenceTick(now);}
 function demoMode(){
  const danger=demo==='alarm';$('demo-watermark').hidden=false;alertState(danger?'alarm':demo==='yellow'?'yellow':'clear','ТЕСТ · 12:45',Date.now());connection(true,'ДЕМОНСТРАЦІЯ');setText('map-time','ТЕСТОВИЙ РЕЖИМ');
  regionStatus=new Map(danger?[['lvivska','red'],['kharkivska','red'],['donetska','yellow']]:demo==='yellow'?[['lvivska','yellow'],['kharkivska','red'],['donetska','yellow']]:[['kharkivska','red'],['donetska','yellow']]);
@@ -573,12 +631,12 @@ function demoMode(){
   {time:[base,base,base,base,base],temperature_2m_max:[14,13,12,11,10],temperature_2m_min:[7,6,5,4,3],weather_code:[3,2,61,71,3],precipitation_probability_max:[10,20,40,55,15]},'ТЕСТ');
  drawMap();
 }
-clockTick();setInterval(clockTick,1000);loadBirthdays();setInterval(loadBirthdays,cfg.refresh?.birthdaysMs||900000);if(demo)demoMode();loadGeometry();
+clockTick();setInterval(clockTick,1000);loadPower();setInterval(loadPower,powerCfg.refreshMs||300000);loadBirthdays();setInterval(loadBirthdays,cfg.refresh?.birthdaysMs||900000);if(demo)demoMode();loadGeometry();
 if(!demo){
  pollAlerts();pollWeather();
  setInterval(pollAlerts,cfg.refresh?.alertsMs||30000);
  setInterval(pollWeather,cfg.refresh?.weatherMs||600000);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden){clockTick();pollAlerts();pollWeather();loadBirthdays();}});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadPower();clockTick();pollAlerts();pollWeather();loadBirthdays();}});
  setInterval(()=>{if(lastGood&&Date.now()-lastGood>(cfg.refresh?.staleAfterMs||210000)){regionStatus.clear();districtStatus.clear();alertState('unknown','ЗАСТАРІЛІ ДАНІ');connection(false,'ДЖЕРЕЛО НЕДОСТУПНЕ');drawMap();}},30000);
 }
 })();

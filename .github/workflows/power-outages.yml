@@ -1,0 +1,43 @@
+name: Графік відключень електроенергії
+
+# API Львівобленерго не дозволяє запити з браузера іншого сайту (CORS),
+# тому графік раз на 10 хвилин зберігається в data/power-outages.json.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: power-outages
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Завантажити графік
+        run: python3 scripts/fetch_power_outages.py
+
+      - name: Зберегти зміни
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git add data/power-outages.json
+          if git diff --cached --quiet; then
+            echo "Без змін"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Оновлено графік відключень електроенергії"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          # Коміт від GITHUB_TOKEN може не запустити збірку Pages — просимо її явно.
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" || echo "Pages build request skipped"
