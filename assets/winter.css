@@ -1,0 +1,56 @@
+/* Зимовий режим (assets/winter.js). Усе тут вмикається класом body.winter-visible,
+   який знімається під час тривоги й відбою. */
+:root{--frost:rgba(214,236,255,.9);--frost-soft:rgba(200,228,255,.16)}
+
+/* Сніг */
+.winter-snow{position:fixed;inset:0;width:100%;height:100%;z-index:45;pointer-events:none;opacity:0;transition:opacity 1.2s ease}
+body.winter-visible .winter-snow{opacity:1}
+
+/* Гірлянда вгорі екрана */
+.winter-garland{position:fixed;top:0;left:0;right:0;z-index:46;pointer-events:none;opacity:0;transition:opacity 1.2s ease;line-height:0}
+body.winter-visible .winter-garland{opacity:1}
+.winter-garland svg{display:block;overflow:visible}
+.garland-wire{fill:none;stroke:#1d2a1f;stroke-width:2;filter:drop-shadow(0 1px 0 rgba(255,255,255,.12))}
+.bulb{animation:bulbTwinkle 2.6s ease-in-out infinite}
+.bulb-cap{fill:#9a9a8a}
+.bulb-shine{fill:rgba(255,255,255,.7)}
+.bulb-gold .bulb-body{fill:#FFC233}.bulb-gold .bulb-glow{fill:url(#glow-gold)}
+.bulb-red .bulb-body{fill:#FF4D4D}.bulb-red .bulb-glow{fill:url(#glow-red)}
+.bulb-green .bulb-body{fill:#4CDB6B}.bulb-green .bulb-glow{fill:url(#glow-green)}
+.bulb-blue .bulb-body{fill:#5AB4FF}.bulb-blue .bulb-glow{fill:url(#glow-blue)}
+.bulb-white .bulb-body{fill:#FFFFFF}.bulb-white .bulb-glow{fill:url(#glow-white)}
+@keyframes bulbTwinkle{0%,100%{opacity:1}45%{opacity:.35}55%{opacity:.4}}
+
+/* Іній на блоках: морозні кути та крижаний край */
+body.winter-visible .surface{
+  background-image:
+    radial-gradient(ellipse 34% 46% at 0 0,var(--frost-soft),transparent 70%),
+    radial-gradient(ellipse 30% 40% at 100% 100%,rgba(200,228,255,.10),transparent 70%),
+    linear-gradient(180deg,rgba(220,238,255,.06),transparent 22%);
+  border-color:rgba(196,226,255,.42);
+  box-shadow:inset 0 0 18px rgba(190,222,255,.10),inset 0 1px 0 rgba(255,255,255,.22)}
+/* Візерунок морозу в лівому верхньому куті */
+body.winter-visible .map-panel,body.winter-visible .weather-card,body.winter-visible .schedule{position:relative}
+body.winter-visible .map-panel::after,body.winter-visible .weather-card::after,body.winter-visible .schedule::after{
+  content:"";position:absolute;left:0;top:0;width:min(220px,40%);height:min(160px,60%);pointer-events:none;z-index:0;opacity:.32;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 160'%3E%3Cg fill='none' stroke='%23e6f3ff' stroke-linecap='round'%3E%3Cpath d='M0 20 60 40 110 30M30 30l6-14M48 37l10-16M48 37l-4 16M80 36l12-14M80 36l4 16M0 70 50 80 95 105M22 74l-4 14M40 78l8-14M62 87l4-16M62 87l-8 14M0 120 35 125 55 150M18 122l-6 12M38 130l10-10M0 0 25 55 20 100M10 22l-12 6M20 44l12-4M23 70l-12 6M22 88l10 4M100 0 120 40 170 55M108 16l-12 6M114 28l12-6M140 46l-6 12M156 51l8-12' stroke-width='1.1'/%3E%3C/g%3E%3C/svg%3E") no-repeat 0 0/100% 100%;
+  -webkit-mask:radial-gradient(ellipse 100% 100% at 0 0,#000 30%,transparent 75%);mask:radial-gradient(ellipse 100% 100% at 0 0,#000 30%,transparent 75%)}
+body.winter-visible .map-frame,body.winter-visible .panel-heading,body.winter-visible .weather-card>*,body.winter-visible .schedule>*{position:relative;z-index:1}
+
+/* Морозне світіння годинника та верхньої лінії */
+body.winter-visible .clock{text-shadow:0 0 18px rgba(170,215,255,.45),0 0 2px rgba(255,255,255,.6)}
+body.winter-visible .masthead{border-bottom-color:rgba(196,226,255,.85);box-shadow:0 2px 14px -6px rgba(170,215,255,.6)}
+body.winter-visible .command-strip{border-color:rgba(196,226,255,.6)}
+body.winter-visible .forecast-box{box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+
+/* Кнопка-сніжинка у верхній стрічці */
+.winter-toggle{position:relative;z-index:1;flex:0 0 auto;display:inline-grid;place-items:center;width:22px;height:22px;margin-left:4px;padding:0;
+  background:transparent;border:1px solid rgba(255,255,255,.28);border-radius:50%;color:rgba(255,255,255,.55);cursor:pointer;transition:color .3s,border-color .3s,background .3s}
+.winter-toggle svg{width:14px;height:14px}
+.winter-toggle:hover,.winter-toggle:focus-visible{color:#fff;border-color:#fff;outline:none}
+.winter-toggle[aria-pressed="true"]{color:#CDE8FF;border-color:rgba(196,226,255,.8);background:rgba(120,180,255,.18)}
+.winter-toggle[aria-pressed="true"] svg{animation:toggleSpin 12s linear infinite}
+@keyframes toggleSpin{to{transform:rotate(360deg)}}
+body.danger-active .winter-toggle,body.all-clear .winter-toggle{color:currentColor;border-color:currentColor;opacity:.6}
+
+@media(max-width:700px){.winter-garland{display:none}}

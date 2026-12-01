@@ -15,6 +15,12 @@ window.WALL_CONFIG = {
     "septick"
   ],
   "shelterUrl": "",
+  "winter": {
+    "mode": "auto",
+    "seasonFrom": "12-01",
+    "seasonTo": "02-28",
+    "density": 1
+  },
   "power": {
     "group": "6.2",
     "dataUrl": "data/power-outages.json",
