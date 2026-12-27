@@ -74,6 +74,16 @@ def parse_day(raw_html):
     return date_iso, {"published": published, "groups": groups}
 
 
+def menu_items(payload):
+    """API віддає меню або об'єктом {"hydra:member": [...]}, або одразу списком — підтримуємо обидва."""
+    menus = payload.get("hydra:member") if isinstance(payload, dict) else payload
+    for menu in menus if isinstance(menus, list) else []:
+        items = menu.get("menuItems") if isinstance(menu, dict) else None
+        for item in items if isinstance(items, list) else []:
+            if isinstance(item, dict):
+                yield item
+
+
 def main():
     try:
         payload = fetch()
@@ -82,13 +92,12 @@ def main():
         return 0
 
     fresh = {}
-    for menu in payload.get("hydra:member", []):
-        for item in menu.get("menuItems", []):
-            if item.get("name") not in ("Today", "Tomorrow"):
-                continue
-            parsed = parse_day(item.get("rawHtml") or item.get("rawMobileHtml"))
-            if parsed:
-                fresh[parsed[0]] = parsed[1]
+    for item in menu_items(payload):
+        if item.get("name") not in ("Today", "Tomorrow"):
+            continue
+        parsed = parse_day(item.get("rawHtml") or item.get("rawMobileHtml"))
+        if parsed:
+            fresh[parsed[0]] = parsed[1]
 
     if not fresh:
         print("WARN: у відповіді API немає графіка, який вдалося розібрати", file=sys.stderr)
